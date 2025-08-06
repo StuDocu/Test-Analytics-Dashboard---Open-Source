@@ -1,0 +1,1 @@
+{"type":"string","enum":["PASSED","FAILED","SKIPPED","FLAKY"],"x-readme-ref-name":"TestStatus"}

@@ -1,0 +1,870 @@
+openapi: 3.1.0
+info:
+  title: Test Analytics API
+  version: '1.0.0'
+  description: API for test analytics, bug tracking, and test pyramid visualization
+servers:
+  - url: /api
+    description: Development server
+
+paths:
+  /reports/detailed:
+    get:
+      summary: Get detailed test report
+      operationId: getDetailedTestReport
+      responses:
+        '200':
+          description: Detailed test report
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/DetailedTestReport'
+        '500':
+          description: Server error
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ApiError'
+
+  /reports/integration:
+    get:
+      summary: Get detailed integration test report
+      operationId: getIntegrationTestReport
+      responses:
+        '200':
+          description: Detailed integration test report
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/DetailedTestReport'
+        '500':
+          description: Server error
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ApiError'
+
+  /reports/sonar:
+    get:
+      summary: Get SonarQube test metrics
+      operationId: getSonarTestReport
+      responses:
+        '200':
+          description: SonarQube metrics
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/SonarQubeMetrics'
+
+  /reports/php-xml:
+    get:
+      summary: Get parsed PHP test XML report with test count by layer
+      operationId: getPhpXmlTestReport
+      responses:
+        '200':
+          description: Parsed PHP test XML report with test count by layer
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  summary:
+                    $ref: '#/components/schemas/XmlReportSummary'
+                  testsByLayer:
+                    $ref: '#/components/schemas/TestsByLayer'
+        '500':
+          description: Server error
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ApiError'
+
+  /bugs:
+    get:
+      summary: Get all bugs
+      operationId: getBugs
+      parameters:
+        - $ref: '#/components/parameters/ContentType'
+      responses:
+        '200':
+          description: Successful response
+          content:
+            application/json:
+              schema:
+                type: array
+                items:
+                  $ref: '#/components/schemas/BugData'
+        '400':
+          description: Bad request
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+
+  /unit-tests/detailed:
+    get:
+      summary: Get detailed unit test report with comprehensive analytics
+      description: |
+        Fetch the latest unit test report from S3 and process it with comprehensive analytics including
+        team mapping, flakiness detection, stability metrics, and suite-level analysis.
+      operationId: getDetailedUnitTestReport
+      responses:
+        '200':
+          description: Detailed unit test report with comprehensive analytics
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ProcessedUnitTestReport'
+        '500':
+          description: Server error
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ApiError'
+
+  /unit-tests/feature-ownership:
+    get:
+      summary: Get all feature ownership mappings
+      operationId: getFeatureOwnership
+      responses:
+        '200':
+          description: List of feature-team mappings
+          content:
+            application/json:
+              schema:
+                type: array
+                items:
+                  $ref: '#/components/schemas/FeatureOwnership'
+        '500':
+          description: Server error
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ApiError'
+
+  /unit-tests/feature-ownership/{featureCode}:
+    get:
+      summary: Get team by feature code
+      operationId: getTeamByFeatureCode
+      parameters:
+        - name: featureCode
+          in: path
+          required: true
+          schema:
+            type: string
+          description: Feature code to look up (e.g., FTR-123)
+      responses:
+        '200':
+          description: Team information for the feature code (returns 'Unassigned' if no team found)
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  featureCode:
+                    type: string
+                  team:
+                    type: string
+                    description: Team name or 'Unassigned' if no team found
+        '500':
+          description: Server error
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ApiError'
+
+components:
+  parameters:
+    ContentType:
+      name: Content-Type
+      in: header
+      required: true
+      schema:
+        type: string
+        default: application/json
+  securitySchemes:
+    BearerAuth:
+      type: http
+      scheme: bearer
+  schemas:
+    TestStatus:
+      type: string
+      enum: [PASSED, FAILED, SKIPPED, FLAKY]
+
+    TestLayer:
+      type: string
+      enum: [e2e, visual, integration, unit, api, backend-integration, backend-unit]
+
+    FeatureOwnership:
+      type: object
+      required:
+        - featureId
+        - team
+      properties:
+        featureId:
+          type: string
+          description: Feature identifier (tag used in tests)
+        team:
+          type: string
+          description: Team name that owns this feature
+
+    TestResult:
+      type: object
+      required:
+        - id
+        - name
+        - status
+        - duration
+        - timestamp
+      properties:
+        id:
+          type: string
+        name:
+          type: string
+        status:
+          $ref: '#/components/schemas/TestStatus'
+        duration:
+          type: number
+        timestamp:
+          type: string
+          format: date-time
+        suite:
+          type: string
+        errorMessage:
+          type: string
+        stackTrace:
+          type: string
+        layer:
+          $ref: '#/components/schemas/TestLayer'
+
+    TestSuite:
+      type: object
+      required:
+        - id
+        - name
+        - passRate
+        - duration
+        - tests
+        - skipped
+        - tags
+        - stability
+      properties:
+        id:
+          type: string
+        name:
+          type: string
+        passRate:
+          type: number
+        duration:
+          type: number
+        tests:
+          type: array
+          items:
+            $ref: '#/components/schemas/TestData'
+        skipped:
+          type: boolean
+        tags:
+          type: array
+          items:
+            type: string
+        stability:
+          type: number
+
+    TestData:
+      type: object
+      required:
+        - id
+        - name
+        - status
+        - duration
+        - timestamp
+        - tags
+        - skipped
+        - passRate
+      properties:
+        id:
+          type: string
+        name:
+          type: string
+        status:
+          type: string
+          enum: [passed, failed, skipped]
+        duration:
+          type: number
+        timestamp:
+          type: string
+        errorMessage:
+          type: string
+        tags:
+          type: array
+          items:
+            type: string
+        skipped:
+          type: boolean
+        passRate:
+          type: number
+        flaky:
+          type: boolean
+          description: Indicates if the test has been identified as flaky
+        failedReportNumbers:
+          type: array
+          items:
+            type: string
+          description: Report numbers where this flaky test failed (last 5)
+
+    DetailedTestReport:
+      type: object
+      required:
+        - testSuites
+        - totalTests
+        - passedTests
+        - failedTests
+        - flakyTests
+        - skippedTests
+        - averageDurationPerTest
+        - overallExecutionTime
+        - lastRunTime
+        - overallSuccessRate
+        - overallStability
+        - testDurations
+      properties:
+        testSuites:
+          type: array
+          items:
+            $ref: '#/components/schemas/TestSuite'
+        totalTests:
+          type: number
+        passedTests:
+          type: number
+        failedTests:
+          type: number
+        flakyTests:
+          type: number
+        skippedTests:
+          type: number
+        averageDurationPerTest:
+          type: number
+        overallExecutionTime:
+          type: number
+        lastRunTime:
+          type: string
+        overallSuccessRate:
+          type: number
+        overallStability:
+          type: number
+        testDurations:
+          type: array
+          items:
+            $ref: '#/components/schemas/TestDurationData'
+
+    TestDurationData:
+      type: object
+      required:
+        - name
+        - duration
+        - status
+        - title
+        - file
+        - tags
+      properties:
+        name:
+          type: string
+        duration:
+          type: number
+        status:
+          $ref: '#/components/schemas/TestStatus'
+        title:
+          type: string
+        file:
+          type: string
+        tags:
+          type: array
+          items:
+            type: string
+
+    SonarQubeMetrics:
+      type: object
+      required:
+        - backend
+        - frontend
+      properties:
+        backend:
+          type: object
+          required:
+            - unitTests
+            - integrationTests
+            - e2eTests
+          properties:
+            unitTests:
+              type: number
+            integrationTests:
+              type: number
+            e2eTests:
+              type: number
+        frontend:
+          type: object
+          required:
+            - unitTests
+            - integrationTests
+            - e2eTests
+          properties:
+            unitTests:
+              type: number
+            integrationTests:
+              type: number
+            e2eTests:
+              type: number
+
+    XmlTestCaseResult:
+      type: object
+      required:
+        - name
+        - class
+        - file
+        - line
+        - assertions
+        - time
+        - status
+      properties:
+        name:
+          type: string
+        class:
+          type: string
+        file:
+          type: string
+        line:
+          type: number
+        assertions:
+          type: number
+        time:
+          type: number
+        status:
+          type: string
+          enum: [passed, failed, skipped, warning]
+        layer:
+          type: string
+          enum: [backend-unit, backend-integration, api]
+        failure:
+          type: object
+          properties:
+            message:
+              type: string
+            content:
+              type: string
+        warning:
+          type: object
+          properties:
+            type:
+              type: string
+            message:
+              type: string
+            content:
+              type: string
+
+    XmlTestSuiteResult:
+      type: object
+      required:
+        - name
+        - tests
+        - assertions
+        - errors
+        - warnings
+        - failures
+        - skipped
+        - time
+      properties:
+        name:
+          type: string
+        tests:
+          type: number
+        assertions:
+          type: number
+        errors:
+          type: number
+        warnings:
+          type: number
+        failures:
+          type: number
+        skipped:
+          type: number
+        time:
+          type: number
+        file:
+          type: string
+        testcases:
+          type: array
+          items:
+            $ref: '#/components/schemas/XmlTestCaseResult'
+        testsuites:
+          type: array
+          items:
+            $ref: '#/components/schemas/XmlTestSuiteResult'
+
+    XmlReportSummary:
+      type: object
+      required:
+        - totalTests
+        - passedTests
+        - failedTests
+        - skippedTests
+        - warningTests
+        - errors
+        - warnings
+        - executionTime
+        - testSuites
+        - suitesWithWarnings
+      properties:
+        totalTests:
+          type: number
+        passedTests:
+          type: number
+        failedTests:
+          type: number
+        skippedTests:
+          type: number
+        warningTests:
+          type: number
+        errors:
+          type: number
+        warnings:
+          type: number
+        executionTime:
+          type: number
+        testSuites:
+          type: array
+          items:
+            $ref: '#/components/schemas/XmlTestSuiteResult'
+        suitesWithWarnings:
+          type: array
+          items:
+            type: object
+            required:
+              - name
+              - warnings
+              - warningTestCases
+            properties:
+              name:
+                type: string
+              warnings:
+                type: number
+              warningTestCases:
+                type: array
+                items:
+                  type: object
+                  required:
+                    - name
+                    - warning
+                  properties:
+                    name:
+                      type: string
+                    warning:
+                      type: object
+                      required:
+                        - type
+                        - message
+                        - content
+                      properties:
+                        type:
+                          type: string
+                        message:
+                          type: string
+                        content:
+                          type: string
+
+    TestsByLayer:
+      type: object
+      required:
+        - unitTests
+        - integrationTests
+        - apiTests
+      properties:
+        unitTests:
+          type: number
+          description: Number of unit tests
+        integrationTests:
+          type: number
+          description: Number of integration tests
+        apiTests:
+          type: number
+          description: Number of API tests
+
+    BugData:
+      type: object
+      properties:
+        id: 
+          type: string
+        title:
+          type: string
+        description:
+          type: string
+        status:
+          type: string
+        team:
+          type: string
+        customFields:
+          type: object
+          additionalProperties:
+            type: string
+            nullable: true
+        createdAt:
+          type: string
+        updatedAt:
+          type: string
+
+    ApiError:
+      type: object
+      required:
+        - message
+        - status
+      properties:
+        message:
+          type: string
+        status:
+          type: string
+        code:
+          type: string
+        source:
+          type: string
+        statusCode:
+          type: number
+        details:
+          type: object
+          additionalProperties: true
+
+    Error:
+      type: object
+      required:
+        - message
+      properties:
+        message:
+          type: string
+        code:
+          type: string
+        status:
+          type: integer
+
+    ApiResponse:
+      type: object
+      properties:
+        data:
+          type: object
+        status:
+          type: integer
+        statusText:
+          type: string
+
+    UnitTestStats:
+      type: object
+      required:
+        - totalTests
+        - passedTests
+        - failedTests
+        - skippedTests
+        - totalDuration
+        - startTime
+        - success
+      properties:
+        totalTests:
+          type: number
+        passedTests:
+          type: number
+        failedTests:
+          type: number
+        skippedTests:
+          type: number
+        totalDuration:
+          type: number
+        startTime:
+          type: string
+          format: date-time
+        success:
+          type: boolean
+
+    UnitTestReport:
+      type: object
+      required:
+        - numTotalTests
+        - numTotalTestSuites
+        - testResults
+        - success
+      properties:
+        numFailedTestSuites:
+          type: number
+        numFailedTests:
+          type: number
+        numPassedTestSuites:
+          type: number
+        numPassedTests:
+          type: number
+        numPendingTestSuites:
+          type: number
+        numPendingTests:
+          type: number
+        numRuntimeErrorTestSuites:
+          type: number
+        numTodoTests:
+          type: number
+        numTotalTestSuites:
+          type: number
+        numTotalTests:
+          type: number
+        startTime:
+          type: number
+        success:
+          type: boolean
+        testResults:
+          type: array
+          items:
+            type: object
+            properties:
+              assertionResults:
+                type: array
+                items:
+                  type: object
+                  properties:
+                    fullName:
+                      type: string
+                    title:
+                      type: string
+                    status:
+                      type: string
+                      enum: [passed, failed, skipped]
+                    duration:
+                      type: number
+
+    ProcessedUnitTestReport:
+      type: object
+      required:
+        - totalTests
+        - passedTests
+        - failedTests
+        - skippedTests
+        - totalDuration
+        - successRate
+        - overallStability
+        - averageDurationPerTest
+        - lastRunTime
+        - flakyTests
+        - testSuites
+        - testsByTeam
+        - testsWithoutTeam
+        - featureCodeMapping
+        - teams
+      properties:
+        totalTests:
+          type: number
+        passedTests:
+          type: number
+        failedTests:
+          type: number
+        skippedTests:
+          type: number
+        totalDuration:
+          type: number
+        successRate:
+          type: number
+        overallStability:
+          type: number
+        averageDurationPerTest:
+          type: number
+        lastRunTime:
+          type: string
+          format: date-time
+        flakyTests:
+          type: number
+        testSuites:
+          type: array
+          items:
+            type: object
+            properties:
+              name:
+                type: string
+              tests:
+                type: array
+                items:
+                  type: object
+                  properties:
+                    fullName:
+                      type: string
+                    title:
+                      type: string
+                    status:
+                      type: string
+                    duration:
+                      type: number
+                    featureCode:
+                      type: string
+                    team:
+                      type: string
+              passRate:
+                type: number
+              duration:
+                type: number
+              stability:
+                type: number
+              isFlaky:
+                type: boolean
+              tags:
+                type: array
+                items:
+                  type: string
+              teams:
+                type: array
+                items:
+                  type: string
+        testsByTeam:
+          type: object
+          additionalProperties:
+            type: object
+            properties:
+              total:
+                type: number
+              passed:
+                type: number
+              failed:
+                type: number
+              skipped:
+                type: number
+              duration:
+                type: number
+              tests:
+                type: array
+                items:
+                  type: object
+                  properties:
+                    fullName:
+                      type: string
+                    title:
+                      type: string
+                    status:
+                      type: string
+                    duration:
+                      type: number
+                    featureCode:
+                      type: string
+                    team:
+                      type: string
+        testsWithoutTeam:
+          type: array
+          items:
+            type: object
+            properties:
+              fullName:
+                type: string
+              title:
+                type: string
+              status:
+                type: string
+              duration:
+                type: number
+              featureCode:
+                type: string
+        featureCodeMapping:
+          type: object
+          additionalProperties:
+            type: string
+          description: Mapping of feature codes to team names
+        teams:
+          type: array
+          items:
+            type: string 

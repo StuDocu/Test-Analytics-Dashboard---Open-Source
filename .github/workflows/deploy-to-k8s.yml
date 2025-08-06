@@ -1,0 +1,127 @@
+---
+  name: Deploy to Kubernetes
+  
+  on:
+    push:
+      branches: [main]
+  
+  env:
+    AWS_REGION_MAIN: eu-central-1
+    AWS_REGION_EKS: us-east-1
+    ECR_REGION: eu-west-1
+    ECR_REPOSITORY: test-analytics
+    AWS_ACCOUNT_ID: 388073764231
+    EKS_CLUSTER_NAME: toolshed
+    NAMESPACE: test-analytics
+  
+  permissions:
+    id-token: write   # Required for OIDC authentication
+    contents: read    # Required to checkout the repository
+    actions: read     # Add this permission
+  
+  jobs:
+    build-and-deploy:
+      name: Build and Deploy
+      runs-on: ubuntu-latest
+      steps:
+        - name: Checkout code
+          uses: actions/checkout@v3
+  
+        # Configure AWS credentials using IAM role
+        - name: Configure AWS Credentials and assume TestAnalytics role
+          uses: aws-actions/configure-aws-credentials@v4
+          with:
+            role-to-assume: >-
+              arn:aws:iam::${{ env.AWS_ACCOUNT_ID }}:role/TestAnalyticsDeployAssumable
+            aws-region: ${{ env.AWS_REGION_EKS }}
+  
+        # Set up Docker buildx
+        - name: Set up Docker Buildx
+          uses: docker/setup-buildx-action@v2
+  
+        # Generate a timestamp for the image tags
+        - name: Generate timestamp
+          id: timestamp
+          run: echo "TIMESTAMP=$(date +%Y%m%d%H%M%S)" >> $GITHUB_ENV
+  
+        # Use the existing script to build and push images
+        - name: Build and push images using script
+          id: build-push
+          run: |
+            # Make script executable
+            chmod +x ./build-and-push-images-to-ecr.sh
+  
+            # Export timestamp to script
+            export TIMESTAMP=${{ env.TIMESTAMP }}
+  
+            # Run the script
+            ./build-and-push-images-to-ecr.sh
+  
+        # Update Kubernetes deployment.yaml with the new image tags
+        - name: Install yq - YAML processor
+          run: |
+            sudo wget -qO /usr/local/bin/yq \
+              https://github.com/mikefarah/yq/releases/latest/download/yq_linux_amd64
+            sudo chmod +x /usr/local/bin/yq
+  
+        - name: Update deployment.yaml with new image tags
+          working-directory: ./deploy
+          run: |
+            # Create a backup of the original deployment file
+            cp deployment.yaml deployment.yaml.bak
+  
+            # Extract ECR URL from the script
+            ECR_URL="${{ env.AWS_ACCOUNT_ID }}.dkr.ecr.${{ env.ECR_REGION }}.amazonaws.com"
+            REPO="${{ env.ECR_REPOSITORY }}"
+            TS="${{ env.TIMESTAMP }}"
+  
+            # Update the server image with the new tag
+            yq e ".spec.template.spec.containers[0].image = \"${ECR_URL}/${REPO}:server-${TS}\"" \
+              -i deployment.yaml
+  
+            # Update the client image with the new tag
+            yq e ".spec.template.spec.containers[1].image = \"${ECR_URL}/${REPO}:client-${TS}\"" \
+              -i deployment.yaml
+  
+            # Show the updated deployment file for debugging
+            cat deployment.yaml
+  
+        # Step 2: Assume EKS role from within the first
+        - name: Assume eksdeploy role
+          id: assume_eks_role
+          run: |
+            CREDS=$(aws sts assume-role \
+              --role-arn arn:aws:iam::${{ env.AWS_ACCOUNT_ID }}:role/EKSDeployAssumable \
+              --role-session-name GitHubEKSDeploySession)
+  
+            export AWS_ACCESS_KEY_ID=$(echo "$CREDS" | jq -r '.Credentials.AccessKeyId')
+            export AWS_SECRET_ACCESS_KEY=$(echo "$CREDS" | \
+              jq -r '.Credentials.SecretAccessKey')
+            export AWS_SESSION_TOKEN=$(echo "$CREDS" | jq -r '.Credentials.SessionToken')
+  
+            echo "AWS_ACCESS_KEY_ID=$AWS_ACCESS_KEY_ID" >> $GITHUB_ENV
+            echo "AWS_SECRET_ACCESS_KEY=$AWS_SECRET_ACCESS_KEY" >> $GITHUB_ENV
+            echo "AWS_SESSION_TOKEN=$AWS_SESSION_TOKEN" >> $GITHUB_ENV
+  
+        - name: Setup kubectl
+          uses: azure/setup-kubectl@v3
+          with:
+            version: 'v1.26.0'
+  
+        - name: Update kubeconfig for EKS
+          run: |
+            aws eks update-kubeconfig \
+              --region ${{ env.AWS_REGION_EKS }} \
+              --name ${{ env.EKS_CLUSTER_NAME }}
+  
+        # Deploy to Kubernetes using kustomize
+        - name: Deploy to Kubernetes
+          working-directory: ./deploy
+          run: |
+            kubectl apply -k ./
+  
+        # Verify the deployment
+        - name: Verify deployment rollout
+          run: |
+            kubectl rollout status deployment/test-analytics \
+              -n ${{ env.NAMESPACE }} --timeout=300s

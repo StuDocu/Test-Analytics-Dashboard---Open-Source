@@ -1,0 +1,5 @@
+---
+framework:
+  - terraform_plan
+skip-check:
+  - CKV_TF_1  # Disables requirement to have hash in source {see: https://github.com/bridgecrewio/checkov/issues/5286}

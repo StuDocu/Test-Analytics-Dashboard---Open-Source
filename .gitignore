@@ -1,0 +1,27 @@
+node_modules
+package-lock.json
+.env
+.env.local
+.log
+test-processing.log
+
+# Build outputs
+dist/
+*/dist/
+api/dist/
+client/build/
+build/
+.cache/
+
+# IDE files
+.idea/
+.vscode/
+*.sublime-project
+*.sublime-workspace
+
+# OS files
+.DS_Store
+Thumbs.db
+
+google-keys.json
+credentials/

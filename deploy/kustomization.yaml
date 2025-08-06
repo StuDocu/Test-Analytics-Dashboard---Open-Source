@@ -1,0 +1,27 @@
+---
+namespace: test-analytics
+resources:
+  - serviceaccount.yaml
+  - secrets.yaml
+  - service.yaml
+  - deployment.yaml
+  - ingress.yaml
+
+configMapGenerator:
+  - name: test-analytics
+    behavior: create
+    literals:
+      - PORT=3002
+      - NODE_ENV=production
+      - AWS_REGION=eu-central-1
+      - AWS_PLAYWRIGHT_BUCKET_NAME=playwright.reports
+      - AWS_PHP_REPORT_BUCKET_NAME=dev.studocu.php-coverage
+      - AWS_UNIT_TESTS_BUCKET_NAME=dev.studocu.playwright-output
+      - AWS_USE_IAM_ROLE=true
+      - SONAR_URL=https://sonar.studocu.com
+      - SONAR_PROJECT_KEY=studocu-frontend
+      - SHORTCUT_API_URL=https://api.app.shortcut.com/api/v3/search/stories
+      - SHORTCUT_GROUPS_API_URL=https://api.app.shortcut.com/api/v3/groups
+      - SHORTCUT_CUSTOM_FIELDS_API_URL=https://api.app.shortcut.com/api/v3/custom-fields
+      - GOOGLE_SPREADSHEET_ID=1Th0Ncgp8QBiYYLwJZbRvdE1-7_B-LMkKJkys6qGP8LI
+      - GOOGLE_SPREADSHEET_RANGE=Features(FTR)!A:E

@@ -1,0 +1,73 @@
+---
+# test-analytics-deployment.yaml
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: test-analytics
+spec:
+  replicas: 1
+  selector:
+    matchLabels:
+      app: test-analytics
+  template:
+    metadata:
+      labels:
+        app: test-analytics
+    spec:
+      containers:
+        - name: server
+          image: 388073764231.dkr.ecr.eu-west-1.amazonaws.com/test-analytics:server-20250508104948
+          ports:
+            - containerPort: 3002
+          envFrom:
+            - configMapRef:
+                name: test-analytics
+            - secretRef:
+                name: test-analytics
+
+          volumeMounts:
+            - name: secrets-store
+              mountPath: "/mnt/secrets-store"
+              readOnly: true
+            - name: google-credentials
+              mountPath: "/app/credentials"
+              readOnly: true
+          resources:
+            requests:
+              memory: "256Mi"
+              cpu: "200m"
+            limits:
+              memory: "512Mi"
+              cpu: "500m"
+        - name: client
+          image: 388073764231.dkr.ecr.eu-west-1.amazonaws.com/test-analytics:client-20250508104948
+          command: ["sh", "-c"]
+          args:
+            - sed -i 's/server:3002/localhost:3002/' /etc/nginx/conf.d/default.conf;
+              nginx -g 'daemon off;'
+          ports:
+            - containerPort: 80
+          env:
+            - name: REACT_APP_API_URL
+              value: "https://testing-analytics.intranet.studocu.com/api"
+          resources:
+            requests:
+              memory: "128Mi"
+              cpu: "100m"
+            limits:
+              memory: "256Mi"
+              cpu: "200m"
+      volumes:
+        - name: secrets-store
+          csi:
+            driver: secrets-store.csi.k8s.io
+            readOnly: true
+            volumeAttributes:
+              secretProviderClass: "test-analytics"
+        - name: google-credentials
+          secret:
+            secretName: test-analytics
+            items:
+              - key: GOOGLE_APPLICATION_CREDENTIALS
+                path: service-account-key.json
+      serviceAccountName: test-analytics

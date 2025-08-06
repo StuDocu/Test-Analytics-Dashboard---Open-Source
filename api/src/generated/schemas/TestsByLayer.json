@@ -1,0 +1,1 @@
+{"type":"object","required":["unitTests","integrationTests","apiTests"],"properties":{"unitTests":{"type":"number","description":"Number of unit tests"},"integrationTests":{"type":"number","description":"Number of integration tests"},"apiTests":{"type":"number","description":"Number of API tests"}},"x-readme-ref-name":"TestsByLayer"}

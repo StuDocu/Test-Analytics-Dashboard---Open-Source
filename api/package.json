@@ -1,0 +1,36 @@
+{
+    "name": "test-analytics-api",
+    "version": "1.0.0",
+    "description": "",
+    "main": "dist/index.js",
+    "types": "dist/index.d.ts",
+    "scripts": {
+        "generate": "kubb generate && node scripts/fix-generated-files.js",
+        "build": "npm run generate && tsc",
+        "build:dev": "npm run generate && tsc",
+        "test": "echo \"Error: no test specified\" && exit 1",
+        "setup-compatibility": "node scripts/setup-compatibility.js"
+    },
+    "author": "",
+    "license": "ISC",
+    "dependencies": {
+        "@tanstack/react-query": "^4.29.5",
+        "axios": "^1.4.0"
+    },
+    "devDependencies": {
+        "@kubb/cli": "^2.28.4",
+        "@kubb/core": "^2.28.4",
+        "@kubb/swagger": "^2.28.4",
+        "@kubb/swagger-client": "^2.28.4",
+        "@kubb/swagger-tanstack-query": "^2.28.4",
+        "@kubb/swagger-ts": "^2.28.4",
+        "typescript": "^5.0.4"
+    },
+    "typesVersions": {
+        "*": {
+            "*": [
+                "./dist/*"
+            ]
+        }
+    }
+}

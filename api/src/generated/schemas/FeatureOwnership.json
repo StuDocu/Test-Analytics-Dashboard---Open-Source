@@ -1,0 +1,1 @@
+{"type":"object","required":["featureId","team"],"properties":{"featureId":{"type":"string","description":"Feature identifier (tag used in tests)"},"team":{"type":"string","description":"Team name that owns this feature"}},"x-readme-ref-name":"FeatureOwnership"}

@@ -1,0 +1,1 @@
+{"type":"string","enum":["e2e","visual","integration","unit","api","backend-integration","backend-unit"],"x-readme-ref-name":"TestLayer"}

@@ -1,0 +1,1 @@
+{"type":"object","properties":{"id":{"type":"string"},"title":{"type":"string"},"description":{"type":"string"},"status":{"type":"string"},"team":{"type":"string"},"customFields":{"type":"object","additionalProperties":{"type":"string","nullable":true}},"createdAt":{"type":"string"},"updatedAt":{"type":"string"}},"x-readme-ref-name":"BugData"}

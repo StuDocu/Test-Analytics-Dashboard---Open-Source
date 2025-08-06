@@ -1,0 +1,28 @@
+---
+apiVersion: networking.k8s.io/v1
+kind: Ingress
+metadata:
+  name: test-analytics
+  annotations:
+    alb.ingress.kubernetes.io/certificate-arn: arn:aws:acm:us-east-1:388073764231:certificate/8e12c257-5edf-49c6-9e85-9bd4ae11e04a
+    alb.ingress.kubernetes.io/listen-ports: '[{"HTTPS": 443}]'
+    alb.ingress.kubernetes.io/scheme: internal
+    alb.ingress.kubernetes.io/success-codes: "200"
+    alb.ingress.kubernetes.io/target-group-attributes: deregistration_delay.timeout_seconds=30
+    alb.ingress.kubernetes.io/target-type: ip
+    alb.ingress.kubernetes.io/unhealthy-threshold-count: "10"
+    external-dns.alpha.kubernetes.io/hostname: testing-analytics.intranet.studocu.com
+    alb.ingress.kubernetes.io/tags: Environment=Shared,Owner=QA,Component=TestAnalytics
+spec:
+  ingressClassName: alb
+  rules:
+    - host: testing-analytics.intranet.studocu.com
+      http:
+        paths:
+          - path: /
+            pathType: Prefix
+            backend:
+              service:
+                name: test-analytics
+                port:
+                  number: 80

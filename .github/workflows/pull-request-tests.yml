@@ -1,0 +1,71 @@
+name: Pull Request Tests
+
+on:
+  pull_request:
+    branches: [ main ]
+    types: [opened, synchronize, reopened]
+
+jobs:
+  test:
+    name: Run Tests
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout code
+        uses: actions/checkout@v3
+
+      - name: Setup Node.js
+        uses: actions/setup-node@v3
+        with:
+          node-version: '22'
+          cache: 'npm'
+
+      - name: Install API dependencies
+        working-directory: ./api
+        run: npm install
+
+      - name: Install server dependencies
+        working-directory: ./server
+        run: npm install
+
+      - name: Install client dependencies
+        working-directory: ./client
+        run: npm install
+
+      - name: Install root dependencies
+        run: npm install
+
+      - name: Build API client
+        working-directory: ./api
+        run: npm run build
+
+      - name: Run server tests
+        env:
+          CI: true
+          FORCE_COLOR: true
+        run: npm run test:server -- --watchAll=false
+
+      - name: Run client tests
+        working-directory: ./client
+        env:
+          CI: true
+          FORCE_COLOR: true
+          JEST_JUNIT_OUTPUT_DIR: ./test-results
+        run: |
+          # Run tests and store output
+          output=$(npm test -- --watchAll=false --silent 2>&1)
+          exit_code=$?
+          
+          # Print the output
+          echo "$output"
+          
+          # Check if any test suites actually failed
+          if echo "$output" | grep -q "Test Suites:.*[1-9][0-9]* failed"; then
+            echo "❌ Test suites failed"
+            exit 1
+          elif echo "$output" | grep -q "Test Suites: .* passed"; then
+            echo "✅ All test suites passed"
+            exit 0
+          else
+            echo "❌ Unexpected test output"
+            exit $exit_code
+          fi
